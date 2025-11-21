@@ -1,0 +1,562 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>Snake Cartoon — Single File</title>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg1:#04060a; --bg2:#000;
+    --neon:#00ffd9;
+  }
+  *{box-sizing:border-box}
+  body{
+    margin:0;
+    min-height:100vh;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    background: radial-gradient(circle,var(--bg1),var(--bg2));
+    color:#e6fff9;
+    font-family: 'Orbitron', sans-serif;
+    padding:18px;
+  }
+  .wrap{width:100%;max-width:920px;display:flex;flex-direction:column;align-items:center}
+  h1{margin:6px 0 16px;color:var(--neon);text-shadow:0 0 10px rgba(0,255,217,.15)}
+  /* canvas */
+  canvas{
+    width:480px;height:480px;
+    background: linear-gradient(180deg,#03101a 0%, #071827 100%);
+    border-radius:12px;
+    box-shadow:0 10px 40px rgba(0,255,217,.06), inset 0 0 30px rgba(0,0,0,.3);
+  }
+  /* topbar */
+  .topbar{width:100%;display:flex;gap:12px;align-items:center;justify-content:center;margin-bottom:12px;flex-wrap:wrap}
+  .score-box{color:var(--neon);font-size:16px;display:flex;gap:18px;align-items:center}
+  .btn{background:var(--neon);border:none;padding:8px 14px;border-radius:10px;color:#001;cursor:pointer;box-shadow:0 6px 18px rgba(0,255,217,.08)}
+  /* start overlay */
+  .overlay{position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.75);z-index:50;flex-direction:column;gap:14px}
+  .skins{display:flex;gap:12px}
+  .skin-btn{width:54px;height:44px;border-radius:10px;border:3px solid rgba(255,255,255,.06);cursor:pointer;display:flex;align-items:center;justify-content:center;color:#001;font-weight:700}
+  .mode{display:flex;gap:8px;align-items:center}
+  .small{font-size:13px;color:#c8fff5}
+  /* controls (mobile) */
+  .controls{margin-top:12px;display:grid;grid-template-columns:72px 72px 72px;gap:8px;justify-content:center}
+  .ctrl{width:72px;height:72px;border-radius:14px;border:2px solid rgba(0,255,217,.15);background:rgba(0,255,217,.03);display:flex;align-items:center;justify-content:center;font-size:24px;color:var(--neon);cursor:pointer}
+  @media(min-width:900px){ .controls{display:none} }
+  /* small UI */
+  .bottom-row{display:flex;gap:12px;align-items:center;margin-top:12px;flex-wrap:wrap}
+  .hidden{display:none}
+  /* particle */
+  .flash{animation:flash .18s}
+  @keyframes flash{0%{filter:brightness(1.5)}100%{filter:brightness(1)}}
+</style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>Snake — Cartoon Edition</h1>
+
+    <div class="topbar">
+      <div class="score-box">
+        <div>SCORE: <strong id="score">0</strong></div>
+        <div>HIGH: <strong id="high">0</strong></div>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center">
+        <button id="pauseBtn" class="btn">Pause</button>
+        <button id="restartBtn" class="btn">Restart</button>
+      </div>
+    </div>
+
+    <canvas id="c" width="480" height="480"></canvas>
+
+    <div class="controls" id="mobileControls">
+      <div></div>
+      <div class="ctrl" data-dir="UP">▲</div>
+      <div></div>
+
+      <div class="ctrl" data-dir="LEFT">◀</div>
+      <div></div>
+      <div class="ctrl" data-dir="RIGHT">▶</div>
+
+      <div></div>
+      <div class="ctrl" data-dir="DOWN">▼</div>
+      <div></div>
+    </div>
+
+    <div class="bottom-row">
+      <div class="small">Tip: gunakan arrow keys atau tombol di layar (mobile)</div>
+    </div>
+  </div>
+
+  <!-- START MENU -->
+  <div id="startOverlay" class="overlay" role="dialog" aria-modal="true">
+    <div style="text-align:center">
+      <h2 style="margin:0 0 8px">Start — Pilih Skin (Cartoon)</h2>
+      <div class="skins" id="skinButtons">
+        <div class="skin-btn" data-skin="neon" style="background:linear-gradient(180deg,#00ffd9,#0066ff)">NEON</div>
+        <div class="skin-btn" data-skin="green" style="background:linear-gradient(180deg,#9cff7a,#2f9e2a)">GREEN</div>
+        <div class="skin-btn" data-skin="fire" style="background:linear-gradient(180deg,#ffd38a,#ff5a3c)">FIRE</div>
+        <div class="skin-btn" data-skin="purple" style="background:linear-gradient(180deg,#e3b0ff,#6b2b86)">PURPLE</div>
+      </div>
+
+      <div style="margin-top:10px" class="mode">
+        <label style="display:flex;gap:8px;align-items:center">
+          <input id="wrapModeCheck" type="checkbox"> Tembus Dinding (Wrap)
+        </label>
+      </div>
+
+      <div style="margin-top:12px;display:flex;gap:10px;justify-content:center">
+        <button id="startBtn" class="btn">Start</button>
+        <button id="startMusicBtn" class="btn">Start + Music</button>
+      </div>
+
+      <div style="margin-top:10px" class="small">High score disimpan di perangkat.</div>
+    </div>
+  </div>
+
+  <!-- GAMEOVER -->
+  <div id="gameOver" class="overlay hidden">
+    <h2>Game Over</h2>
+    <p class="small">Score: <span id="finalScore">0</span></p>
+    <div style="display:flex;gap:10px">
+      <button id="againBtn" class="btn">Try Again</button>
+      <button id="menuBtn" class="btn">Menu</button>
+    </div>
+  </div>
+
+  <!-- audio (optional public files) -->
+  <audio id="sfxEat" src="https://cdn.pixabay.com/download/audio/2022/03/15/audio_59b73e78b1.mp3?filename=pop-94319.mp3"></audio>
+  <audio id="sfxDie" src="https://files.catbox.moe/y2b7vu.mp3"></audio>
+  <audio id="bgMusic" loop src="https://files.catbox.moe/9btg2q.mp3"></audio>
+
+<script>
+/* ================= SETTINGS ================= */
+const CANVAS_SIZE = 480;
+const CELL = 24;                // grid cell
+const COLS = CANVAS_SIZE / CELL;
+const ROWS = CANVAS_SIZE / CELL;
+
+/* ================ STATE ================ */
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+let snake = [];                 // array of {x,y} grid coords (head at index 0)
+let dir = {x:1,y:0};            // current movement vector (grid units)
+let nextDir = {x:1,y:0};
+let segCount = 4;               // start length
+let food = null;
+let score = 0;
+let high = parseInt(localStorage.getItem('snake_cartoon_high')||'0',10);
+document.getElementById('high').textContent = high;
+
+let running=false;
+let wrapMode=false;
+let animationTick = null;
+let tickInterval = 140;        // ms between logical steps (slower)
+let lastStepTime = 0;
+
+/* visual smoothing segments - store positions in pixels for drawing */
+let visual = []; // array of pixel positions for each segment
+const SEG_PIX = CELL; // visual segment size
+
+/* particles for eat effect */
+let particles = [];
+
+/* skins */
+const SKINS = {
+  neon:{body0:'#00ffd9', body1:'#0066ff', eye:'#001'},
+  green:{body0:'#9cff7a', body1:'#2f9e2a', eye:'#002'},
+  fire:{body0:'#ffd38a', body1:'#ff5a3c', eye:'#400'},
+  purple:{body0:'#e3b0ff', body1:'#6b2b86', eye:'#080'}
+};
+let currentSkin = 'neon';
+
+/* audio */
+const sfxEat = document.getElementById('sfxEat');
+const sfxDie = document.getElementById('sfxDie');
+const bgMusic = document.getElementById('bgMusic');
+
+/* UI refs */
+const startOverlay = document.getElementById('startOverlay');
+const startBtn = document.getElementById('startBtn');
+const startMusicBtn = document.getElementById('startMusicBtn');
+const skinButtons = document.getElementById('skinButtons');
+const wrapCheck = document.getElementById('wrapModeCheck');
+const pauseBtn = document.getElementById('pauseBtn');
+const restartBtn = document.getElementById('restartBtn');
+const finalScoreEl = document.getElementById('finalScore');
+const gameOverEl = document.getElementById('gameOver');
+const againBtn = document.getElementById('againBtn');
+const menuBtn = document.getElementById('menuBtn');
+const scoreEl = document.getElementById('score');
+
+/* ======== INIT ======== */
+function resetState(){
+  snake = [];
+  for(let i=0;i<segCount;i++){
+    snake.push({x: Math.floor(COLS/2)-i, y: Math.floor(ROWS/2)});
+  }
+  // visual positions: map grid to pixel centers
+  visual = snake.map(p=>({px:p.x*CELL + CELL/2, py:p.y*CELL + CELL/2}));
+  dir = {x:1,y:0}; nextDir = {x:1,y:0};
+  placeFood();
+  score = 0; scoreEl.textContent = score;
+}
+
+/* ======== FOOD ======== */
+function placeFood(){
+  let tries=0;
+  do{
+    food = {x:Math.floor(Math.random()*COLS), y:Math.floor(Math.random()*ROWS)};
+    tries++;
+    if(tries>200) break;
+  } while(snake.some(s=>s.x===food.x && s.y===food.y));
+}
+
+/* ======== START/STOP ======== */
+function startGame(startMusic=false){
+  wrapMode = wrapCheck.checked;
+  startOverlay.style.display='none';
+  running = true;
+  resetState();
+  lastStepTime = performance.now();
+  if(startMusic) try{ bgMusic.currentTime=0; bgMusic.play(); }catch(e){}
+  animationTick = requestAnimationFrame(loop);
+}
+
+function stopGame(){
+  running=false;
+  cancelAnimationFrame(animationTick);
+}
+
+/* ======== INPUT ======== */
+window.addEventListener('keydown',(e)=>{
+  if(!running) return;
+  if(e.key==='ArrowUp') setNextDir(0,-1);
+  if(e.key==='ArrowDown') setNextDir(0,1);
+  if(e.key==='ArrowLeft') setNextDir(-1,0);
+  if(e.key==='ArrowRight') setNextDir(1,0);
+});
+
+document.querySelectorAll('.ctrl').forEach(btn=>{
+  btn.addEventListener('click',()=>{ if(!running) return; setNextDirFromString(btn.dataset.dir);} );
+  // allow touchstart
+  btn.addEventListener('touchstart', (ev)=>{ev.preventDefault(); if(!running) return; setNextDirFromString(btn.dataset.dir); }, {passive:false});
+});
+
+function setNextDirFromString(d){
+  if(d==='UP') setNextDir(0,-1);
+  if(d==='DOWN') setNextDir(0,1);
+  if(d==='LEFT') setNextDir(-1,0);
+  if(d==='RIGHT') setNextDir(1,0);
+}
+function setNextDir(dx,dy){
+  // prevent reverse
+  if(dx === -dir.x && dy === -dir.y) return;
+  nextDir = {x:dx,y:dy};
+}
+
+/* skin selection on start menu */
+skinButtons.querySelectorAll('.skin-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const s = btn.dataset.skin;
+    currentSkin = s;
+    // visual highlight (border)
+    skinButtons.querySelectorAll('.skin-btn').forEach(b=> b.style.outline = '');
+    btn.style.outline = '3px solid rgba(255,255,255,.12)';
+  });
+});
+
+/* UI buttons */
+startBtn.addEventListener('click', ()=> startGame(false));
+startMusicBtn.addEventListener('click', ()=> startGame(true));
+pauseBtn.addEventListener('click', ()=>{
+  if(!running) return;
+  pausedToggle();
+});
+restartBtn.addEventListener('click', ()=> {
+  stopGame();
+  startGame(false);
+});
+againBtn.addEventListener('click', ()=> {
+  gameOverEl.classList.add('hidden');
+  stopGame();
+  startGame(false);
+});
+menuBtn.addEventListener('click', ()=> {
+  gameOverEl.classList.add('hidden');
+  startOverlay.style.display='flex';
+  stopGame();
+  try{ bgMusic.pause(); bgMusic.currentTime=0; }catch(e){}
+});
+
+/* pause */
+function pausedToggle(){
+  if(!running) return;
+  if(!canvas.dataset.paused || canvas.dataset.paused==='false'){
+    canvas.dataset.paused='true';
+    pauseBtn.textContent='Resume';
+    cancelAnimationFrame(animationTick);
+  } else {
+    canvas.dataset.paused='false';
+    pauseBtn.textContent='Pause';
+    lastStepTime = performance.now();
+    animationTick = requestAnimationFrame(loop);
+  }
+}
+
+/* ======== PARTICLES (eat effect) ======== */
+function spawnParticles(x,y,color){
+  for(let i=0;i<18;i++){
+    const a = Math.random()*Math.PI*2;
+    const speed = 1.8 + Math.random()*1.8;
+    particles.push({
+      x, y,
+      vx: Math.cos(a)*speed,
+      vy: Math.sin(a)*speed,
+      life: 40 + Math.random()*20,
+      color
+    });
+  }
+}
+
+/* update particles */
+function updateParticles(){
+  for(let i=particles.length-1;i>=0;i--){
+    const p = particles[i];
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vy += 0.06; // gravity slight
+    p.life--;
+    if(p.life<=0) particles.splice(i,1);
+  }
+}
+
+/* draw particles */
+function drawParticles(){
+  particles.forEach(p=>{
+    ctx.globalAlpha = Math.max(0, p.life/60);
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2.2, 0, Math.PI*2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  });
+}
+
+/* ======== MAIN LOOP ======== */
+function loop(now){
+  animationTick = requestAnimationFrame(loop);
+  if(!running) return;
+
+  // step logic on interval
+  if(now - lastStepTime >= tickInterval){
+    step();
+    lastStepTime = now;
+  }
+
+  // smooth visual positions: each visual segment moves toward its target grid center
+  for(let i=0;i<visual.length;i++){
+    const target = {px: snake[i].x*CELL + CELL/2, py: snake[i].y*CELL + CELL/2};
+    // simple lerp
+    visual[i].px += (target.px - visual[i].px) * 0.45;
+    visual[i].py += (target.py - visual[i].py) * 0.45;
+  }
+
+  // update particles
+  updateParticles();
+
+  // render
+  render();
+}
+
+/* ======== LOGIC STEP ======== */
+function step(){
+  // apply queued dir
+  dir = nextDir;
+
+  // compute new head
+  const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+
+  // wrap or wall
+  if(wrapMode){
+    if(head.x < 0) head.x = COLS-1;
+    if(head.x >= COLS) head.x = 0;
+    if(head.y < 0) head.y = ROWS-1;
+    if(head.y >= ROWS) head.y = 0;
+  } else {
+    if(head.x < 0 || head.x >= COLS || head.y < 0 || head.y >= ROWS){
+      return onDie();
+    }
+  }
+
+  // self collision
+  for(let i=0;i<snake.length;i++){
+    if(snake[i].x === head.x && snake[i].y === head.y){
+      return onDie();
+    }
+  }
+
+  // add head
+  snake.unshift(head);
+
+  // eat?
+  if(head.x === food.x && head.y === food.y){
+    score++;
+    scoreEl.textContent = score;
+    // spawn particles at pixel center of food
+    const fx = food.x*CELL + CELL/2;
+    const fy = food.y*CELL + CELL/2;
+    spawnParticles(fx, fy, SKINS[currentSkin].body0);
+    try{ sfxEat.currentTime=0; sfxEat.play(); }catch(e){}
+    // grow -> do not pop tail
+    // place new food
+    placeFood();
+  } else {
+    // move: remove tail
+    snake.pop();
+  }
+
+  // ensure visual array matches snake length
+  if(visual.length < snake.length){
+    // push copies of tail pixel pos
+    const tail = visual[visual.length-1] || {px: snake[snake.length-1].x*CELL+CELL/2, py: snake[snake.length-1].y*CELL+CELL/2};
+    for(let i=visual.length;i<snake.length;i++){
+      visual.push({px: tail.px, py: tail.py});
+    }
+  } else if(visual.length > snake.length){
+    visual.splice(snake.length);
+  }
+}
+
+/* ======== RENDER ======== */
+function render(){
+  // clear
+  ctx.clearRect(0,0,CANVAS_SIZE,CANVAS_SIZE);
+
+  // optional grid subtle
+  ctx.fillStyle = '#071621';
+  ctx.fillRect(0,0,CANVAS_SIZE,CANVAS_SIZE);
+
+  // draw food (glow)
+  const foodPx = {x: food.x*CELL + CELL/2, y: food.y*CELL + CELL/2};
+  ctx.save();
+  ctx.shadowBlur = 14;
+  ctx.shadowColor = SKINS[currentSkin].body0;
+  ctx.fillStyle = '#ff4b7a';
+  ctx.fillRect(food.x*CELL + 4, food.y*CELL + 4, CELL-8, CELL-8);
+  ctx.restore();
+
+  // draw particles under snake head for lively effect
+  drawParticles();
+
+  // draw snake segments (capsule style) using visual positions
+  ctx.save();
+  for(let i=visual.length-1;i>=0;i--){
+    const p = visual[i];
+    const prev = visual[i-1] || p;
+    const next = visual[i+1] || p;
+    // compute angle of segment using vector from previous to next (or from this to prev)
+    let vx = (prev.px - p.px);
+    let vy = (prev.py - p.py);
+    // fallback if tiny
+    if(Math.abs(vx) < 0.01 && Math.abs(vy) < 0.01){
+      vx = (p.px - next.px);
+      vy = (p.py - next.py);
+    }
+    const angle = Math.atan2(vy, vx) + Math.PI; // align capsule
+    // draw capsule centered at p
+    drawCapsule(p.px, p.py, angle, i===0 ? true : false, i);
+  }
+  ctx.restore();
+
+  // debug optional: draw head eyes on top already handled in drawCapsule for head
+}
+
+/* draw capsule segment at pixel coords (center) with angle */
+function drawCapsule(cx, cy, angle, isHead=false, index=0){
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+  const w = CELL * 0.9;
+  const h = CELL * 0.9;
+  const r = h*0.5;
+  // determine color gradients: body0 near center, body1 darker
+  const skin = SKINS[currentSkin];
+  const grad = ctx.createLinearGradient(-w/2,0,w/2,0);
+  grad.addColorStop(0, skin.body0);
+  grad.addColorStop(1, skin.body1);
+  ctx.fillStyle = grad;
+  // rounded capsule
+  ctx.beginPath();
+  ctx.moveTo(-w/2 + r, -h/2);
+  ctx.lineTo(w/2 - r, -h/2);
+  ctx.arc(w/2 - r, 0, r, -Math.PI/2, Math.PI/2);
+  ctx.lineTo(-w/2 + r, h/2);
+  ctx.arc(-w/2 + r, 0, r, Math.PI/2, -Math.PI/2);
+  ctx.closePath();
+  ctx.fill();
+
+  // outline subtle
+  ctx.strokeStyle = 'rgba(0,0,0,0.18)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  // if head -> draw cartoon face (eyes)
+  if(isHead){
+    // eyes: two circles offset forward based on angle
+    const eyeOffsetForward = Math.min(8, w*0.28);
+    const eyeOffsetSide = 8;
+    const eyeSize = 5;
+
+    // left eye
+    const ex1 = eyeOffsetForward;
+    const ey1 = -eyeOffsetSide;
+    const ex2 = eyeOffsetForward;
+    const ey2 = eyeOffsetSide;
+
+    ctx.fillStyle = skin.eye;
+    // white eyeballs
+    ctx.beginPath(); ctx.arc(ex1, ey1, eyeSize, 0, Math.PI*2); ctx.fillStyle='#fff'; ctx.fill();
+    ctx.beginPath(); ctx.arc(ex2, ey2, eyeSize, 0, Math.PI*2); ctx.fill();
+
+    // pupils: small dark dots moved slightly toward direction vector
+    const pdx = Math.cos(angle) * 3;
+    const pdy = Math.sin(angle) * 3;
+    ctx.beginPath(); ctx.arc(ex1 + pdx, ey1 + pdy, 2.2, 0, Math.PI*2); ctx.fillStyle = skin.eye; ctx.fill();
+    ctx.beginPath(); ctx.arc(ex2 + pdx, ey2 + pdy, 2.2, 0, Math.PI*2); ctx.fill();
+
+    // tiny smile under eyes
+    ctx.strokeStyle = 'rgba(0,0,0,0.22)'; ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(0, 6, 6, 0.2, Math.PI-0.2); ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+/* ======= DEATH ======= */
+function onDie(){
+  try{ sfxDie.currentTime=0; sfxDie.play(); }catch(e){}
+  finalScoreEl.textContent = score;
+  gameOverEl.classList.remove('hidden');
+  stopGame();
+  // update high
+  if(score > high){
+    high = score;
+    localStorage.setItem('snake_cartoon_high', String(high));
+    document.getElementById('high').textContent = high;
+  }
+}
+
+/* ======== DRAW INITIAL (menu visible) ======== */
+resetState();
+render();
+
+/* expose restart button */
+document.getElementById('restartBtn').addEventListener('click', ()=>{
+  stopGame();
+  startGame(false);
+});
+</script>
+</body>
+</html>
